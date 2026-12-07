@@ -3037,8 +3037,8 @@ const ctGemKey = () => aiProv() === "gemini" ? ST.ai.key : AIKEY && AIKEY.k;
 const ctClaudeKey = () => (ST.ai && ST.ai.provider === "anthropic" && ST.ai.key) || CLKEY;
 const ctAiAny = () => !!(ctGemKey() || ctClaudeKey());
 async function callClaudeVision(text, images, system){
-  const r = await fetchT("https://api.anthropic.com/v1/messages", {method: "POST",
-    headers: {"content-type": "application/json", "x-api-key": ctClaudeKey(), "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true", "anthropic-beta": "server-side-fallback-2026-07-01"},
+  const r = await fetchT(ctClaudeKey() === INST ? PROXY + "/an/v1/messages" : "https://api.anthropic.com/v1/messages", {method: "POST",
+    headers: {"content-type": "application/json", ...(ctClaudeKey() === INST ? {authorization: "Bearer " + IDTOK} : {"x-api-key": ctClaudeKey()}), "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true", "anthropic-beta": "server-side-fallback-2026-07-01"},
     body: JSON.stringify({model: "claude-opus-5-5", max_tokens: 16000, output_config: {effort: "high"}, fallbacks: "default", system,
       messages: [{role: "user", content: [...images.map(s => ({type: "image", source: {type: "base64", media_type: s.slice(5, s.indexOf(";")), data: s.slice(s.indexOf(",") + 1)}})), {type: "text", text}]}]})}, 180000);
   const j = await r.json().catch(() => ({}));
@@ -3053,7 +3053,7 @@ async function ctGemOne(model, text, images){
   for (;;){
     const body = {systemInstruction: plain ? undefined : {parts: [{text: CT_AI_SYS}]}, contents: [{role: "user", parts: [{text: (plain ? CT_AI_SYS + "\n\n" : "") + text}, ...images.map(s => ({inlineData: {mimeType: s.slice(5, s.indexOf(";")), data: s.slice(s.indexOf(",") + 1)}}))]}],
       generationConfig: {temperature: 0, maxOutputTokens: 8192, ...(simple ? {} : {thinkingConfig: {thinkingBudget: 2048}, responseMimeType: "application/json"})}};
-    const r = await fetchT(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(ctGemKey())}`, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)}, 120000);
+    const r = await fetchT(glURL(`models/${encodeURIComponent(model)}:generateContent`, ctGemKey()), {method: "POST", headers: {"content-type": "application/json", ...glHdr(ctGemKey())}, body: JSON.stringify(body)}, 120000);
     const j = await r.json().catch(() => ({}));
     if (r.status === 400 && !simple){ simple = true; continue; } // a model that does not take thinking or JSON mode is asked plainly
     if ((r.status === 429 || r.status >= 500) && busy < 3){ await sleep([4000, 10000, 20000][busy++] + Math.random() * 2000); continue; } // busy: wait and ask the same model again
@@ -3854,7 +3854,13 @@ function finishSession(){
 
 /* ---------- AI tutor (optional, user's own key) ---------- */
 /* the Institute's Gemini key lives in Firestore secrets/ai, readable only by approved residents (same rule as the library key) */
-let AIKEY = null, CLKEY = null; // Institute keys: Gemini (k) and Claude (ka)
+let AIKEY = null, CLKEY = null; // Institute keys: Gemini (k) and Claude (ka); with a server (BDI_CONFIG.proxy) they are only the marker "@inst" and the real keys stay on the server
+const PROXY = (window.BDI_CONFIG && BDI_CONFIG.proxy) || "", INST = "@inst";
+let IDTOK = "";
+const freshTok = async () => { try { IDTOK = FB.auth && FB.auth.currentUser ? await FB.auth.currentUser.getIdToken() : ""; } catch {} };
+setInterval(freshTok, 20 * 60e3);
+const glURL = (path, key) => key === INST ? `${PROXY}/gl/v1beta/${path}` : `https://generativelanguage.googleapis.com/v1beta/${path}${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(key)}`;
+const glHdr = key => key === INST ? {authorization: "Bearer " + IDTOK} : {};
 const NO_AI_SETUP = "The AI examiner has not been set up yet — please tell your supervisor.";
 let NO_AI = NO_AI_SETUP;
 const aiProv = () => (ST.ai && ST.ai.key && ST.ai.provider && ST.ai.provider !== "free") ? ST.ai.provider : AIKEY ? "inst" : "none";
@@ -3948,7 +3954,7 @@ function gemRace(key, models, makeBody, onText){
       const ac = new AbortController(), kill = setTimeout(() => ac.abort(), 15000); live.set(m, ac);
       try {
         for (let pass = 0; pass < 2; pass++){
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`, {method: "POST", headers: {"content-type": "application/json"}, body: makeBody(m), signal: ac.signal});
+          const r = await fetch(glURL(`models/${encodeURIComponent(m)}:streamGenerateContent?alt=sse`, key), {method: "POST", headers: {"content-type": "application/json", ...glHdr(key)}, body: makeBody(m), signal: ac.signal});
           if (r.ok && /event-stream/i.test(r.headers.get("content-type") || "")){
             const got = await gemRead(r, s => { if (claim(m, kill) && onText) onText(s); });
             /* a reply that stops without finishing is half a sentence with no next question: ask again */
@@ -3996,7 +4002,7 @@ async function callGemini(key, model, messages, system, opts = {}){
         const left = end - Date.now(); if (left < 3000) break;
         let r;
         /* a model that has not started answering in time is busy: move on to the next one */
-        try { r = await fetchT(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:${stream ? "streamGenerateContent?alt=sse&" : "generateContent?"}key=${encodeURIComponent(key)}`, {method: "POST", headers: {"content-type": "application/json"}, body: makeBody(m)}, Math.min(stream ? 15000 : 30000, left)); }
+        try { r = await fetchT(glURL(`models/${encodeURIComponent(m)}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`, key), {method: "POST", headers: {"content-type": "application/json", ...glHdr(key)}, body: makeBody(m)}, Math.min(stream ? 15000 : 30000, left)); }
         catch (e) { last = /fetch|network/i.test(e.message || "") ? "The connection dropped. Check your internet and press Try again." : e.message || ""; break; }
         if (r.ok && stream && /event-stream/i.test(r.headers.get("content-type") || "")){
           const got = await gemRead(r, opts.onText).catch(() => ({text: "", stalled: true}));
@@ -4320,9 +4326,10 @@ async function enter(u){
     try { SID = localStorage.getItem("bdi.sid") || ""; } catch {}
     if (!SID){ SID = Math.random().toString(36).slice(2) + Date.now().toString(36); try { localStorage.setItem("bdi.sid", SID); } catch {} }
     /* the library key, the examiner key and this device are asked for at the same time */
-    const [k, ai] = await Promise.all([within(FB.db.collection("secrets").doc("lib").get()), within(FB.db.collection("secrets").doc("ai").get(), 10000).catch(() => null), within(FB.db.collection("sessions").doc(u.uid).set({sid: SID, at: Date.now()}))]);
+    const [k, ai] = await Promise.all([within(FB.db.collection("secrets").doc("lib").get()), PROXY ? Promise.resolve(null) : within(FB.db.collection("secrets").doc("ai").get(), 10000).catch(() => null), within(FB.db.collection("sessions").doc(u.uid).set({sid: SID, at: Date.now()}))]);
     if (!k.exists && !FB.admin) throw new Error("The library key has not been set yet. Please tell your supervisor.");
     if (k.exists){ LIBKEY = await crypto.subtle.importKey("raw", b64u(k.data().k), "AES-GCM", false, ["decrypt"]); keepKey(u.uid, k.data().k); }
+    if (PROXY){ await freshTok(); try { const r = await fetchT(PROXY + "/status", {headers: {authorization: "Bearer " + IDTOK}}, 8000), s = await r.json(); if (s.gemini) AIKEY = {k: INST}; if (s.claude) CLKEY = INST; } catch {} }
     try { if (ai && ai.exists){ if (ai.data().k) AIKEY = ai.data(); CLKEY = ai.data().ka || null; } } catch {}
     const kick = why => { dropKey(); GATE_NOTE = why; ENTERED = false; stopWatch(); LIBKEY = null; FB.auth.signOut().then(() => location.reload()); try { sessionStorage.setItem("bdi.note", why); } catch {} };
     /* another device took the account: stay signed in here and offer to take it back (the other device is then closed) */
@@ -4370,14 +4377,16 @@ async function renderAdmin(){
       } catch (er) { st.textContent = "⚠ " + gErr(er); }
     });
     $("#admKey").addEventListener("submit", async e => { e.preventDefault(); const k = $("#admK").value.trim(); if (k.length < 40){ toast("That does not look like the key."); return; } try { await FB.db.collection("secrets").doc("lib").set({k, at: Date.now()}); toast("Key saved — reloading…"); setTimeout(() => location.reload(), 1200); } catch (er) { toast(gErr(er)); } });
-    $("#admCl").addEventListener("submit", async e => {
+    /* with the server, the AI keys live there (Cloudflare), not in Firestore: no key forms */
+    if (PROXY) for (const id of ["admAi", "admCl"]){ const f = box.querySelector("#" + id); if (!f) continue; const h = f.previousElementSibling; [h.previousElementSibling, h, f, f.nextElementSibling].forEach(x => x && x.remove()); }
+    $("#admCl")?.addEventListener("submit", async e => {
       e.preventDefault(); const k = $("#admClK").value.trim(), st = $("#admClSt"); if (!/^sk-ant-/.test(k)){ toast("That does not look like a Claude key."); return; }
       st.textContent = "Testing the key…"; const old = CLKEY; CLKEY = k;
       try { await callClaudeVision("Reply with the single word: ready", [], "You are a test."); }
       catch (er) { CLKEY = old; st.textContent = "⚠ " + er.message; return; }
       try { await FB.db.collection("secrets").doc("ai").set({ka: k, at: Date.now()}, {merge: true}); st.textContent = "✓ Key works and is saved. Claude now joins the ceph AI panel."; } catch (er) { CLKEY = old; st.textContent = "⚠ " + gErr(er); }
     });
-    $("#admAi").addEventListener("submit", async e => {
+    $("#admAi")?.addEventListener("submit", async e => {
       e.preventDefault(); const k = $("#admAiK").value.trim(); if (k.length < 20){ toast("That does not look like a Gemini key."); return; }
       const st = $("#admAiSt"); st.textContent = "Testing the key…";
       try { await callGemini(k, "", [{role: "user", content: "Reply with the single word: ready"}], "You are a test."); }
