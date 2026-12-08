@@ -873,7 +873,7 @@ button,.btn,.tab{-webkit-user-select:none;user-select:none}
   <form id="paForm" class="paform">
    <div class="f"><label for="paTopic">Topic</label><input id="paTopic" type="text" maxlength="120" autocomplete="off" placeholder="All topics, or e.g. hypodontia"></div>
    <div class="f"><label for="paType">Question type</label><select id="paType"><option value="mix">Both</option><option value="sba">Single best answer</option><option value="case">Case scenarios</option></select></div>
-   <div class="f"><label for="paCount">Questions</label><select id="paCount"><option>10</option><option selected>20</option><option>50</option><option>100</option></select></div>
+   <div class="f"><label for="paCount">Questions</label><select id="paCount"><option>10</option><option selected>20</option><option>50</option><option>100</option><option>200</option><option>500</option></select></div>
    <button class="btn gold" type="submit">Start</button></form>
   <div class="actions" id="paChips" style="margin-top:12px"><button type="button" class="btn sm">Class II division 1</button><button type="button" class="btn sm">Class III</button><button type="button" class="btn sm">Hypodontia</button><button type="button" class="btn sm">Impacted canine</button><button type="button" class="btn sm">Functional appliances</button><button type="button" class="btn sm">Cephalometrics</button><button type="button" class="btn sm">Anchorage</button><button type="button" class="btn sm">Retention</button></div>
   <p class="notice2" id="paNote" hidden style="margin:10px 0 0"></p></div></div>
@@ -975,7 +975,7 @@ button,.btn,.tab{-webkit-user-select:none;user-select:none}
 </div><footer class="copybar">© 2026 Bristol Dental Institute. All rights reserved.</footer></main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script>window.BDI_VER={"b1.json": "4d66df9e35", "b2.json": "17826202be", "b3.json": "906cc149e2", "b4.json": "6ede8f02a4", "b5.json": "4ca39abf89", "b6.json": "c3937ce1c9", "c2.dat": "c9708ddf36", "examiner-idle.mp4": "7c7fe52a58", "examiner-talk.mp4": "a97b96ddab", "examiner.jpg": "a523633d26", "f3.json": "e85d7783eb", "k1.dat": "5036e888e2", "k2.dat": "5359a3c29e", "k3.dat": "52b0db77ff", "k4.dat": "00ad662a28", "k5.dat": "79afac1dee", "k6.dat": "a91b443f9e", "m1.dat": "4b6437f716", "m10.dat": "ed736aad8c", "m2.dat": "76212c7d61", "m3.dat": "fb85b7a381", "m4.dat": "2bc4e695b3", "m5.dat": "30b308165c", "m6.dat": "f519cf6a7a", "m7.dat": "ae57d4a596", "m9.dat": "c568d1e59b", "q1.dat": "7175ed9bfb"};</script>
+<script>window.BDI_VER={"b1.json": "4d66df9e35", "b2.json": "17826202be", "b3.json": "906cc149e2", "b4.json": "6ede8f02a4", "b5.json": "4ca39abf89", "b6.json": "c3937ce1c9", "b7.json": "0e3d2b3039", "b8.json": "dc9bbfebba", "b9.json": "2f33d4abaf", "c2.dat": "c9708ddf36", "examiner-idle.mp4": "7c7fe52a58", "examiner-talk.mp4": "a97b96ddab", "examiner.jpg": "a523633d26", "f3.json": "e85d7783eb", "k1.dat": "5036e888e2", "k2.dat": "5359a3c29e", "k3.dat": "52b0db77ff", "k4.dat": "00ad662a28", "k5.dat": "79afac1dee", "k6.dat": "a91b443f9e", "m1.dat": "4b6437f716", "m10.dat": "ed736aad8c", "m2.dat": "76212c7d61", "m3.dat": "fb85b7a381", "m4.dat": "2bc4e695b3", "m5.dat": "30b308165c", "m6.dat": "f519cf6a7a", "m7.dat": "ae57d4a596", "m9.dat": "c568d1e59b", "q1.dat": "7175ed9bfb"};</script>
 <script src="config.js"></script>
 <script defer src="tts/bdi-tts.js"></script>
 <script>/* Bristol Dental Institute — Orthodontic Fellowship Trainer: content (cases, viva rubrics, quiz bank) */
@@ -985,7 +985,10 @@ const BOOKS = [
   {id:"cases", file:"k3.dat", title:"Clinical Cases in Orthodontics"},
   {id:"fa", file:"k4.dat", rw:1, title:"Fleming & Lee, Functional Appliances"},
   {id:"proffit", file:"k5.dat", title:"Proffit, Contemporary Orthodontics 6e"},
-  {id:"pg", file:"k6.dat", rw:1, title:"PG Notes in Orthodontics 9e"}
+  {id:"pg", file:"k6.dat", rw:1, title:"PG Notes in Orthodontics 9e"},
+  {id:"naini", file:"k7.dat", title:"Naini & Gill, Preadjusted Edgewise Fixed Appliances"},
+  {id:"fixed", file:"k8.dat", title:"Fleming & Seehra, Fixed Orthodontic Appliances"},
+  {id:"mclaughlin", file:"k9.dat", title:"McLaughlin, Bennett & Trevisi, Systemized Orthodontic Treatment Mechanics"}
 ];
 const TOPICS = ["Class II division 1","Class II division 2","Class III","Open bite","Deep bite","Crowding & extractions","Impacted teeth","Surgical orthodontics","Cephalometrics","Growth & timing","Functional appliances","Anchorage & mechanics","Retention & relapse"];
 
@@ -1657,7 +1660,7 @@ function search(q, k = 6){
   });
   return [...sc.entries()].sort((x, y) => y[1] - x[1]).slice(0, k).map(([ci]) => INDEX.chunks[ci]);
 }
-const BOOKOFF = {cases: 10};
+const BOOKOFF = {cases: 10, naini: 48};
 const cite = c => { const b = BOOKSTORE[c.b], o = BOOKOFF[b.id]; return o ? `${b.title}, p. ${c.page - o}` : `${b.title}, PDF p. ${c.page}`; };
 /* a short preview that starts at a whole word, around the first searched word, so it never opens mid-word */
 function snip(t, words){
